@@ -1,8 +1,9 @@
 /* dr.talk — Service Worker: حالت آفلاین */
-const CACHE_NAME = 'drtalk-v1';
+const CACHE_NAME = 'drtalk-v2';
 const ASSETS = [
   './',
   './index.html',
+  './admin.html',
   './fatemeh.jpg.PNG',
   'https://fonts.googleapis.com/css2?family=Vazirmatn:wght@200;300;400;500;700;800&display=swap'
 ];
