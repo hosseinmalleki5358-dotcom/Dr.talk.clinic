@@ -1808,19 +1808,20 @@ function showBackupPreview(data, fileName) {
       state = data;
       migrate();
       save();
-      filePid = '';
-      closeModal();
-      renderAll();
-      const status = document.getElementById('backupStatus');
-      if (status) status.textContent = `بازیابی فایل «${fileName}» با موفقیت انجام شد.`;
-      toast('بازیابی اطلاعات انجام شد ✓');
     } catch (err) {
       state = previousState;
       const isQuota = err && (err.name === 'QuotaExceededError' || err.code === 22);
       alert(isQuota
         ? 'حجم اطلاعات این فایل از ظرفیت ذخیره‌سازی مرورگر بیشتر است. اطلاعات قبلی حفظ شد؛ برای انتقال داده‌های حجیم باید فضای ذخیره‌سازی اپ ارتقا یابد.'
         : 'ذخیره‌ی اطلاعات بازیابی‌شده ممکن نشد. اطلاعات قبلی حفظ شد.');
+      return;
     }
+    filePid = '';
+    closeModal();
+    renderAll();
+    const status = document.getElementById('backupStatus');
+    if (status) status.textContent = `بازیابی فایل «${fileName}» با موفقیت انجام شد.`;
+    toast('بازیابی اطلاعات انجام شد ✓');
   });
 }
 
