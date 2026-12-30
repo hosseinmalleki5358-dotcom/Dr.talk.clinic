@@ -462,11 +462,13 @@ label{display:block;font-size:.82rem;font-weight:700;margin-bottom:4px}
 
     <div class="card">
       <h3 style="font-size:.98rem;font-weight:800;margin-bottom:6px">پشتیبان‌گیری و بازیابی</h3>
-      <p class="hint" style="margin-bottom:12px">دکمه‌ی «متن پشتیبان» یک کد فنی می‌دهد که فقط برای <b>بازیابی</b> است — پشتیبان شامل پرونده‌های درمانی هم هست. برای ارسال گزارش مالی به تلگرام، از دکمه‌ی «گزارش فارسی» در تب گزارش ماهانه استفاده کنید.</p>
+      <p class="hint" style="margin-bottom:12px">نسخه‌ی پشتیبان کامل در قالب فایل JSON دانلود می‌شود و شامل مراجعین، جلسات، پرداخت‌ها، تنظیمات و پرونده‌های درمانی است. برای بازیابی، فایل JSON قبلی را انتخاب کنید. بازیابی، اطلاعات فعلی این دستگاه را جایگزین می‌کند؛ پیش از آن پشتیبان تازه بگیرید.</p>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <button class="btn btn-primary" id="btnBackup">متن پشتیبان (کپی)</button>
-        <button class="btn btn-ghost" id="btnRestoreTrigger">بازیابی از متن پشتیبان</button>
+        <button class="btn btn-primary" id="btnBackup" type="button">⬇ دریافت فایل پشتیبان JSON</button>
+        <button class="btn btn-ghost" id="btnRestoreTrigger" type="button">⬆ بازیابی از فایل JSON</button>
+        <input id="backupFileInput" type="file" accept=".json,application/json" style="display:none">
       </div>
+      <p class="hint" id="backupStatus" style="margin-top:10px">فایل پشتیبان را در محل امن نگه دارید؛ این فایل شامل اطلاعات محرمانه‌ی مراجعین است.</p>
     </div>
 
     <div class="card">
@@ -1706,41 +1708,147 @@ function showFarsiReport() {
 }
 document.getElementById('btnFarsiReport').addEventListener('click', showFarsiReport);
 
-/* ====== پشتیبان‌گیری و بازیابی ====== */
-document.getElementById('btnBackup').addEventListener('click', () => {
-  const json = JSON.stringify(state);
-  openModal(`
-    <h3>متن پشتیبان (کد فنی)</h3>
-    <p class="hint" style="margin-bottom:10px">این متن کد فنی است و فقط برای «بازیابی» استفاده می‌شود — پشتیبان شامل پرونده‌های درمانی هم هست، پس آن را جدی بگیرید و در جای امن نگه دارید.</p>
-    <textarea class="input" id="backupText" readonly style="min-height:180px;font-size:.72rem">${esc(json)}</textarea>
-    <button class="btn btn-primary btn-block" type="button" id="btnCopyBackup" style="margin-top:12px">کپی متن پشتیبان</button>
-  `);
-  document.getElementById('btnCopyBackup').addEventListener('click', () => copyTextarea('backupText'));
-});
+/* ====== پشتیبان‌گیری و بازیابی فایل JSON ====== */
+function backupFileName() {
+  const date = `${todayJ.jy}-${String(todayJ.jm).padStart(2, '0')}-${String(todayJ.jd).padStart(2, '0')}`;
+  return `DrTalk-Backup-${date}.json`;
+}
 
-document.getElementById('btnRestoreTrigger').addEventListener('click', () => {
+function backupSummary(data) {
+  const files = data.files && typeof data.files === 'object' ? Object.values(data.files) : [];
+  const clinicalEntries = files.reduce((sum, f) =>
+    sum + (Array.isArray(f.assessments) ? f.assessments.length : 0)
+         + (Array.isArray(f.plans) ? f.plans.length : 0)
+         + (Array.isArray(f.progress) ? f.progress.length : 0), 0);
+  return {
+    patients: data.patients.length,
+    sessions: data.sessions.length,
+    deposits: data.deposits.length,
+    files: files.length,
+    clinicalEntries
+  };
+}
+
+function downloadBackup() {
+  const backup = {
+    app: 'drtalk-admin',
+    backupVersion: 1,
+    exportedAt: new Date().toISOString(),
+    data: state
+  };
+
+  let json;
+  try {
+    // JSON compact avoids rendering a very large textarea and the clipboard copy step.
+    json = JSON.stringify(backup);
+  } catch (err) {
+    toast('ساخت فایل پشتیبان ممکن نشد؛ حافظه‌ی دستگاه کافی نیست.');
+    return;
+  }
+
+  try {
+    const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = backupFileName();
+    link.style.display = 'none';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+
+    const status = document.getElementById('backupStatus');
+    if (status) status.textContent = `فایل ${backupFileName()} آماده‌ی ذخیره است. آن را در محل امن نگه دارید.`;
+    toast('درخواست دریافت فایل پشتیبان انجام شد ✓');
+  } catch (err) {
+    toast('دانلود فایل انجام نشد؛ مرورگر را بررسی کنید.');
+  }
+}
+document.getElementById('btnBackup').addEventListener('click', downloadBackup);
+
+function extractBackupData(parsed) {
+  // New format: versioned envelope. Older text backups contain the state directly.
+  const data = parsed && parsed.app === 'drtalk-admin' && parsed.data ? parsed.data : parsed;
+  if (!data || !Array.isArray(data.patients) || !Array.isArray(data.sessions)
+      || !Array.isArray(data.deposits) || !data.settings || typeof data.settings !== 'object') {
+    throw new Error('ساختار فایل پشتیبان معتبر نیست.');
+  }
+  if (data.files !== undefined && (!data.files || typeof data.files !== 'object' || Array.isArray(data.files))) {
+    throw new Error('ساختار پرونده‌های درمانی در فایل معتبر نیست.');
+  }
+  return data;
+}
+
+function showBackupPreview(data, fileName) {
+  const summary = backupSummary(data);
   openModal(`
-    <h3>بازیابی از متن پشتیبان</h3>
-    <p class="hint" style="margin-bottom:10px">متن پشتیبانی که قبلاً کپی کرده‌اید را اینجا بچسبانید (Long-press → Paste).</p>
-    <textarea class="input" id="restoreText" placeholder='{"patients":[...]' style="min-height:180px;font-size:.72rem"></textarea>
-    <button class="btn btn-primary btn-block" type="button" id="btnDoRestore" style="margin-top:12px">بازیابی</button>
+    <h3>بررسی فایل پشتیبان</h3>
+    <p class="hint" style="margin-bottom:12px">فایل «${esc(fileName)}» خوانده شد. اطلاعات زیر در فایل پیدا شد:</p>
+    <div class="card" style="padding:12px;margin-bottom:12px">
+      <div class="patient-stats" style="margin:0;padding:0;border:0">
+        <div><b>${fa(summary.patients)}</b><span>مراجع</span></div>
+        <div><b>${fa(summary.sessions)}</b><span>ثبت جلسه</span></div>
+        <div><b>${fa(summary.deposits)}</b><span>پرداخت / شارژ</span></div>
+        <div><b>${fa(summary.files)}</b><span>پرونده</span></div>
+        <div><b>${fa(summary.clinicalEntries)}</b><span>یادداشت بالینی</span></div>
+      </div>
+    </div>
+    <p class="hint" style="color:var(--danger);margin-bottom:12px">با تأیید بازیابی، اطلاعات فعلی این دستگاه با اطلاعات فایل جایگزین می‌شود. این عملیات را فقط در صورت اطمینان انجام دهید.</p>
+    <div class="modal-actions">
+      <button class="btn btn-primary" type="button" id="btnConfirmRestore">تأیید و بازیابی</button>
+      <button class="btn btn-ghost" type="button" id="btnCancelRestore">انصراف</button>
+    </div>
   `);
-  document.getElementById('btnDoRestore').addEventListener('click', () => {
-    const raw = document.getElementById('restoreText').value.trim();
-    if (!raw) { toast('متن پشتیبان را بچسبانید'); return; }
+
+  document.getElementById('btnCancelRestore').addEventListener('click', closeModal);
+  document.getElementById('btnConfirmRestore').addEventListener('click', () => {
+    const previousState = state;
     try {
-      const data = JSON.parse(raw);
-      if (!data.patients || !data.sessions || !data.deposits || !data.settings) throw new Error('bad');
-      if (!confirm('داده‌های فعلی با این پشتیبان جایگزین می‌شود. مطمئن هستید؟')) return;
       state = data;
       migrate();
+      save();
       filePid = '';
-      save(); closeModal(); renderAll();
-      toast('بازیابی انجام شد ✓');
+      closeModal();
+      renderAll();
+      const status = document.getElementById('backupStatus');
+      if (status) status.textContent = `بازیابی فایل «${fileName}» با موفقیت انجام شد.`;
+      toast('بازیابی اطلاعات انجام شد ✓');
     } catch (err) {
-      alert('متن پشتیبان معتبر نیست.');
+      state = previousState;
+      const isQuota = err && (err.name === 'QuotaExceededError' || err.code === 22);
+      alert(isQuota
+        ? 'حجم اطلاعات این فایل از ظرفیت ذخیره‌سازی مرورگر بیشتر است. اطلاعات قبلی حفظ شد؛ برای انتقال داده‌های حجیم باید فضای ذخیره‌سازی اپ ارتقا یابد.'
+        : 'ذخیره‌ی اطلاعات بازیابی‌شده ممکن نشد. اطلاعات قبلی حفظ شد.');
     }
   });
+}
+
+const backupFileInput = document.getElementById('backupFileInput');
+document.getElementById('btnRestoreTrigger').addEventListener('click', () => {
+  backupFileInput.value = '';
+  backupFileInput.click();
+});
+
+backupFileInput.addEventListener('change', async e => {
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+  if (!file.name.toLowerCase().endsWith('.json') && file.type !== 'application/json') {
+    alert('لطفاً یک فایل با پسوند JSON انتخاب کنید.');
+    return;
+  }
+  try {
+    const raw = await file.text();
+    const parsed = JSON.parse(raw);
+    const data = extractBackupData(parsed);
+    showBackupPreview(data, file.name);
+  } catch (err) {
+    alert(err && err.message && err.message !== 'Unexpected end of JSON input'
+      ? err.message
+      : 'فایل پشتیبان خوانده نشد یا JSON معتبر نیست.');
+  } finally {
+    backupFileInput.value = '';
+  }
 });
 
 /* ====== تنظیمات ====== */
