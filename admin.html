@@ -1567,9 +1567,11 @@ function buildInvoiceDoc(pid, key, mode, signer = {}) {
   const signerName = signer.name || p.name;
   const nationalCode = signer.code || p.nationalCode || '........................';
   const dateLine = '....../....../........';
-  const acknowledgement = due > 0
-    ? `همچنین متعهد می‌شوم مانده‌ی قابل پرداخت به مبلغ <b>${fa(due)} تومان</b> را مطابق توافق با کلینیک پرداخت نمایم.`
-    : 'همچنین تأیید می‌کنم که بر اساس سوابق مالی این صورتحساب، مانده‌ای برای پرداخت باقی نمانده است.';
+  const acknowledgement = mode === 'detailed'
+    ? (due > 0
+      ? `همچنین متعهد می‌شوم مانده‌ی قابل پرداخت به مبلغ <b>${fa(due)} تومان</b> را مطابق توافق با کلینیک پرداخت نمایم.`
+      : 'همچنین تأیید می‌کنم که بر اساس سوابق مالی این صورتحساب، مانده‌ای برای پرداخت باقی نمانده است.')
+    : 'مبلغ خدمات مطابق تعرفه‌ی نظام پزشکی محاسبه می‌شود و این صورتحساب صرفاً جهت تأیید تعداد جلسات ارائه‌شده صادر شده است.';
   const invoiceBody = mode === 'detailed'
     ? `
       <table class="invoice-table">
@@ -1580,8 +1582,8 @@ function buildInvoiceDoc(pid, key, mode, signer = {}) {
     : `
       <div class="invoice-simple">
         <div><span>تعداد جلسات دریافت‌شده</span><strong>${fa(sessionCount)} جلسه</strong></div>
-        <div><span>مجموع مبلغ خدمات این ماه</span><strong>${fa(total)} تومان</strong></div>
-      </div>`;
+      </div>
+      <p class="invoice-sub" style="text-align:center;margin:10px 0 18px">مبلغ طبق تعرفه‌ی نظام پزشکی</p>`;
 
   return `
     <div class="invoice-doc">
@@ -1603,13 +1605,14 @@ function buildInvoiceDoc(pid, key, mode, signer = {}) {
       </div>
       <div class="invoice-period"><b>دوره‌ی صورتحساب:</b> ${J_MONTHS[m - 1]} ${faY(y)}</div>
       ${invoiceBody}
+      ${mode === 'detailed' ? `
       <div class="invoice-summary">
         <div class="invoice-sumline"><span>جمع مبلغ خدمات پس از تخفیف</span><strong>${fa(total)} تومان</strong></div>
         ${discount ? '<div class="invoice-sumline"><span>میزان تخفیف اعمال‌شده</span><strong>' + fa(discount) + ' تومان</strong></div>' : ''}
         ${prepaid ? '<div class="invoice-sumline"><span>پرداخت از محل پیش‌پرداخت</span><strong>' + fa(prepaid) + ' تومان</strong></div>' : ''}
         ${settled ? '<div class="invoice-sumline"><span>مبلغ تسویه‌شده</span><strong>' + fa(settled) + ' تومان</strong></div>' : ''}
         <div class="invoice-sumline due"><span>مانده‌ی قابل پرداخت</span><strong>${fa(due)} تومان</strong></div>
-      </div>
+      </div>` : ''}
       <div class="invoice-ack">
         اینجانب <b>${esc(signerName)}</b> به کد ملی <b>${esc(nationalCode)}</b>، به‌عنوان مراجع یا ولی/سرپرست قانونی مراجع، دریافت خدمات درج‌شده در این صورتحساب از ${esc(CLINIC_FA)} را با آگاهی و رضایت تأیید می‌نمایم و مجموعاً به تعداد <b>${fa(sessionCount)} جلسه</b> از خدمات ثبت‌شده استفاده کرده‌ام و تعداد جلسات و مبالغ مندرج در این صورتحساب را بررسی و تأیید می‌کنم.
         ${acknowledgement}
