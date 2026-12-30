@@ -1609,7 +1609,7 @@ function buildInvoiceDoc(pid, key, mode, signer = {}) {
         <div class="invoice-sumline due"><span>مانده‌ی قابل پرداخت</span><strong>${fa(due)} تومان</strong></div>
       </div>
       <div class="invoice-ack">
-        اینجانب <b>${esc(signerName)}</b> به کد ملی <b>${esc(nationalCode)}</b>، به‌عنوان مراجع یا ولی/سرپرست قانونی مراجع، دریافت خدمات درج‌شده در این صورتحساب از ${esc(CLINIC_FA)} را با آگاهی و رضایت تأیید می‌نمایم و تعداد جلسات و مبالغ ثبت‌شده را بررسی و تأیید می‌کنم.
+        اینجانب <b>${esc(signerName)}</b> به کد ملی <b>${esc(nationalCode)}</b>، به‌عنوان مراجع یا ولی/سرپرست قانونی مراجع، دریافت خدمات درج‌شده در این صورتحساب از ${esc(CLINIC_FA)} را با آگاهی و رضایت تأیید می‌نمایم و مجموعاً به تعداد <b>${fa(sessionCount)} جلسه</b> از خدمات ثبت‌شده استفاده کرده‌ام و تعداد جلسات و مبالغ مندرج در این صورتحساب را بررسی و تأیید می‌کنم.
         ${acknowledgement}
         <br><b>تاریخ تأیید:</b> ${dateLine}
       </div>
