@@ -386,7 +386,10 @@ label{display:block;font-size:.82rem;font-weight:700;margin-bottom:4px}
     </div>
     <div class="day-totals" id="dayTotals"></div>
     <div class="search-wrap">
-      <input type="search" class="input" id="dailySearch" placeholder="🔎 جستجوی نام مراجع برای ثبت حضور...">
+      <div style="display:flex;gap:8px;align-items:center">
+        <button class="btn btn-ghost" id="btnDailyPick" type="button">🔎 انتخاب مراجع</button>
+        <input type="search" class="input" id="dailySearch" placeholder="جستجوی نام مراجع برای ثبت حضور...">
+      </div>
     </div>
     <div id="dailyList"></div>
   </section>
@@ -923,6 +926,15 @@ let dailySearchQ = '';
 document.getElementById('dailySearch').addEventListener('input', e => {
   dailySearchQ = e.target.value;
   renderDaily();
+});
+document.getElementById('btnDailyPick').addEventListener('click', () => {
+  patientPickerModal('', id => {
+    const p = patientById(id);
+    dailySearchQ = p ? p.name : '';
+    document.getElementById('dailySearch').value = dailySearchQ;
+    closeModal();
+    renderDaily();
+  });
 });
 
 function shiftDay(delta) {
@@ -1504,17 +1516,23 @@ function invoiceOptionsModal(pid, key) {
   const [y, m] = key.split('-').map(Number);
   openModal(`
     <h3>فاکتور ماهانه — ${esc(p.name)}</h3>
-    <p class="hint" style="margin-bottom:14px">${J_MONTHS[m - 1]} ${faY(y)} — نوع فاکتور چاپی را انتخاب کنید.</p>
+    <p class="hint" style="margin-bottom:12px">${J_MONTHS[m - 1]} ${faY(y)} — اطلاعات شخص تأییدکننده را بررسی کنید. برای مراجع کودک می‌توانید مشخصات ولی یا سرپرست قانونی را وارد کنید.</p>
+    <div class="field"><label for="invoiceSignerName">نام و نام خانوادگی شخص تأییدکننده</label><input class="input" id="invoiceSignerName" value="${esc(p.name)}"></div>
+    <div class="field"><label for="invoiceSignerCode">کد ملی شخص تأییدکننده</label><input class="input" id="invoiceSignerCode" inputmode="numeric" maxlength="10" class="input" style="direction:ltr;text-align:right" value="${esc(p.nationalCode || '')}" placeholder="کد ملی ۱۰ رقمی"></div>
     <div class="invoice-options">
       <button type="button" class="btn btn-primary" id="btnInvoiceCount">فاکتور تعداد جلسات</button>
       <button type="button" class="btn btn-gold" id="btnInvoiceDetailed">فاکتور با جزئیات هزینه</button>
     </div>
   `);
-  document.getElementById('btnInvoiceCount').addEventListener('click', () => printInvoice(pid, key, 'count'));
-  document.getElementById('btnInvoiceDetailed').addEventListener('click', () => printInvoice(pid, key, 'detailed'));
+  const signer = () => ({
+    name: document.getElementById('invoiceSignerName').value.trim() || p.name,
+    code: document.getElementById('invoiceSignerCode').value.trim() || p.nationalCode || '........................'
+  });
+  document.getElementById('btnInvoiceCount').addEventListener('click', () => printInvoice(pid, key, 'count', signer()));
+  document.getElementById('btnInvoiceDetailed').addEventListener('click', () => printInvoice(pid, key, 'detailed', signer()));
 }
 
-function buildInvoiceDoc(pid, key, mode) {
+function buildInvoiceDoc(pid, key, mode, signer = {}) {
   const p = patientById(pid);
   if (!p) return '';
   const [y, m] = key.split('-').map(Number);
@@ -1544,7 +1562,8 @@ function buildInvoiceDoc(pid, key, mode) {
     return `<tr><td>${esc(label)}</td><td>${fa(g.count)} ${unit}</td><td>${fa(g.amount)} تومان</td><td>${fa(g.amount * g.count)} تومان</td></tr>`;
   }).join('');
 
-  const nationalCode = p.nationalCode || '........................';
+  const signerName = signer.name || p.name;
+  const nationalCode = signer.code || p.nationalCode || '........................';
   const dateLine = '....../....../........';
   const acknowledgement = due > 0
     ? `همچنین متعهد می‌شوم مانده‌ی قابل پرداخت به مبلغ <b>${fa(due)} تومان</b> را مطابق توافق با کلینیک پرداخت نمایم.`
@@ -1590,7 +1609,7 @@ function buildInvoiceDoc(pid, key, mode) {
         <div class="invoice-sumline due"><span>مانده‌ی قابل پرداخت</span><strong>${fa(due)} تومان</strong></div>
       </div>
       <div class="invoice-ack">
-        اینجانب <b>${esc(p.name)}</b> به کد ملی <b>${esc(nationalCode)}</b>، دریافت خدمات درج‌شده در این صورتحساب از ${esc(CLINIC_FA)} را با آگاهی و رضایت تأیید می‌نمایم و تعداد جلسات و مبالغ ثبت‌شده را بررسی و تأیید می‌کنم.
+        اینجانب <b>${esc(signerName)}</b> به کد ملی <b>${esc(nationalCode)}</b>، به‌عنوان مراجع یا ولی/سرپرست قانونی مراجع، دریافت خدمات درج‌شده در این صورتحساب از ${esc(CLINIC_FA)} را با آگاهی و رضایت تأیید می‌نمایم و تعداد جلسات و مبالغ ثبت‌شده را بررسی و تأیید می‌کنم.
         ${acknowledgement}
         <br><b>تاریخ تأیید:</b> ${dateLine}
       </div>
@@ -1602,8 +1621,8 @@ function buildInvoiceDoc(pid, key, mode) {
     </div>`;
 }
 
-function printInvoice(pid, key, mode) {
-  const html = buildInvoiceDoc(pid, key, mode);
+function printInvoice(pid, key, mode, signer = {}) {
+  const html = buildInvoiceDoc(pid, key, mode, signer);
   if (!html) { closeModal(); toast('برای این مراجع در ماه انتخاب‌شده ثبتی وجود ندارد.'); return; }
   const p = patientById(pid);
   closeModal();
