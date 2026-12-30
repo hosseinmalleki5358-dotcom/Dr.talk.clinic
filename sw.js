@@ -1,5 +1,5 @@
 /* dr.talk — Service Worker: حالت آفلاین */
-const CACHE_NAME = 'drtalk-v2';
+const CACHE_NAME = 'drtalk-v3';
 const ASSETS = [
   './',
   './index.html',
